@@ -703,7 +703,8 @@
   }
   function settingsView() {
     const body = h('div', { class: 'plain' }, h('h1', {}, 'Settings'));
-    if (!S.cfg) connectForm(body);
+    const refused = S.cfg && !S.cfg.demo && S.error && [401, 403, 404].includes(S.error.status); // the key expired or can't open the journal
+    if (!S.cfg || refused) connectForm(body, refused);
     exportForm(body);
     if (S.cfg) connected(body);
     if (S.install) body.append(h('h2', {}, 'Home screen icon'), h('p', {}, 'The page then opens like an app, and your voice recorder can share recordings with it.'), h('div', { class: 'acts' }, h('button', { class: 'btn alt', onclick: async () => { S.install.prompt(); await S.install.userChoice; S.install = null; render(); } }, 'Add to home screen')));
@@ -763,21 +764,24 @@
       ['word/document.xml', xml(`<w:document ${W} xmlns:r="${R}"><w:body>${out}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`)],
     ], type + 'document');
   }
-  function connectForm(body) {
-    const repo = h('input', { value: guessRepo(), placeholder: 'name/journal', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false' });
+  function connectForm(body, again) {
+    const mine = again ? S.cfg.repo : guessRepo();
+    const repo = h('input', { value: mine, placeholder: 'name/journal', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false' });
     const token = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
     const msg = h('div', { role: 'alert' });
-    const make = 'https://github.com/settings/personal-access-tokens/new?name=Journal&description=Journal+sync&expires_in=365&contents=write';
+    // Every key needs its own name on GitHub, so the name holds the date and time. GitHub allows at most 365 days.
+    const name = 'Journal ' + today() + ' ' + new Date().toTimeString().slice(0, 5).replace(':', '.');
+    const make = 'https://github.com/settings/personal-access-tokens/new?name=' + name.replace(/ /g, '+') + '&description=Journal+sync&expires_in=365&contents=write';
     const ok = async (e) => {
       e.preventDefault();
       msg.replaceChildren(h('p', { class: 'quiet' }, 'Checking the connection.'));
       const err = await connect(repo.value.trim(), token.value.trim());
       if (err) msg.replaceChildren(h('p', { class: 'say bad' }, err)); else { render(); toast('Connected. Downloading your entries.'); runSync().then(render); }
     };
-    body.append(h('h2', {}, 'Connect this device'),
-      h('p', {}, 'Your entries will be on each of your devices and in a private GitHub repository.'),
+    body.append(h('h2', {}, again ? 'New access key' : 'Connect this device'),
+      h('p', {}, again ? 'The key on this device no longer works. Create a new one; your entries stay here.' : 'Your entries will be on each of your devices and in a private GitHub repository.'),
       h('ol', { class: 'steps' },
-        h('li', {}, h('a', { href: make, target: '_blank', rel: 'noopener' }, 'Create an access key on GitHub'), '. Under “Repository access” switch to “Only select repositories” and pick only journal.'),
+        h('li', {}, h('a', { href: make, target: '_blank', rel: 'noopener' }, 'Create an access key on GitHub'), '. Under “Repository access” switch to “Only select repositories” and pick only ' + (mine || 'the journal repository') + ', the one with a padlock.'),
         h('li', {}, 'Press “Generate token”, copy the key and paste it below. It stays only on this device.')),
       h('form', { onsubmit: ok }, h('label', { class: 'field' }, h('span', {}, 'Repository'), repo), h('label', { class: 'field' }, h('span', {}, 'Access key'), token), msg, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'submit' }, 'Connect'))),
       h('p', { class: 'quiet' }, 'On the phone there is nothing to paste: connect the computer first, then scan the code it shows.'));
@@ -792,6 +796,7 @@
       if (!info.private) return 'This repository is public, so anyone could read your entries. Choose a private one.';
       if (info.permissions && !info.permissions.push) return 'This key can only read. Set Contents: Read and write.';
       await C.setMeta('config', { repo: info.full_name || repo, token });
+      await C.setMeta('lastError', undefined);
       await C.setMeta('head', undefined);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       await reload();
