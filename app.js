@@ -767,7 +767,7 @@
     const repo = h('input', { value: guessRepo(), placeholder: 'name/journal', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false' });
     const token = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
     const msg = h('div', { role: 'alert' });
-    const make = 'https://github.com/settings/personal-access-tokens/new?name=Journal&description=Journal+sync&expires_in=366&contents=write';
+    const make = 'https://github.com/settings/personal-access-tokens/new?name=Journal&description=Journal+sync&expires_in=365&contents=write';
     const ok = async (e) => {
       e.preventDefault();
       msg.replaceChildren(h('p', { class: 'quiet' }, 'Checking the connection.'));
@@ -777,8 +777,8 @@
     body.append(h('h2', {}, 'Connect this device'),
       h('p', {}, 'Your entries will be on each of your devices and in a private GitHub repository.'),
       h('ol', { class: 'steps' },
-        h('li', {}, h('a', { href: make, target: '_blank', rel: 'noopener' }, 'Create an access key on GitHub'), '. Under “Repository access” choose “Only select repositories” and pick only the journal repository.'),
-        h('li', {}, 'Copy the key and paste it below. It stays only on this device.')),
+        h('li', {}, h('a', { href: make, target: '_blank', rel: 'noopener' }, 'Create an access key on GitHub'), '. Under “Repository access” switch to “Only select repositories” and pick only journal.'),
+        h('li', {}, 'Press “Generate token”, copy the key and paste it below. It stays only on this device.')),
       h('form', { onsubmit: ok }, h('label', { class: 'field' }, h('span', {}, 'Repository'), repo), h('label', { class: 'field' }, h('span', {}, 'Access key'), token), msg, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'submit' }, 'Connect'))),
       h('p', { class: 'quiet' }, 'On the phone there is nothing to paste: connect the computer first, then scan the code it shows.'));
   }
