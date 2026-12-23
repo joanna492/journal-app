@@ -869,8 +869,22 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { flush(); clearTimeout(planTimer); return; }
     if (live.on) keepAwake();
+    Object.assign(seen, { at: Date.now(), touched: false }); askNew();
     if (Date.now() - S.lastSync > 60e3) soonSync(300); else plan();
   });
+  // The page opens from this device; then it asks whether there is a newer version of itself. If you haven't touched anything yet,
+  // it moves to it at once. Otherwise the new version is there the next time you open the page.
+  const seen = { at: Date.now(), touched: false, asked: 0 };
+  for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { seen.touched = true; }, { capture: true, passive: true });
+  function askNew() {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (sw && Date.now() - seen.asked > 60e3) { seen.asked = Date.now(); sw.postMessage('check'); }
+  }
+  function swap() {
+    if (seen.touched || live.on || live.starting || document.activeElement === page.ta || Date.now() - seen.at > 20e3) return;
+    try { if (Date.now() - (+sessionStorage.swapped || 0) < 60e3) return; sessionStorage.swapped = Date.now(); } catch (_) { return; }
+    location.reload();
+  }
   let wasWide = wide();
   window.addEventListener('resize', () => { if (wide() !== wasWide) { wasWide = wide(); if (!live.on) route(); } });
 
@@ -886,7 +900,9 @@
     route();
     soonSync(100);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.DemoRepo) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'new-version') swap(); });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+      askNew();
     }
   }
   window.__journal = { S, live, runSync }; // for tests
